@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Madjid Batiment</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#E2691A"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<header id="top">
+  <button id="backBtn" class="top-btn" hidden aria-label="Retour"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+  <div class="top-title"><div id="topTitle">Madjid Batiment</div><div id="topSub"></div></div>
+  <div id="topActions"></div>
+</header>
+<main id="main"></main>
+<nav id="tabs">
+  <button data-tab="home"><span class="ti" data-ic="home"></span><span>Accueil</span></button>
+  <button data-tab="chantiers"><span class="ti" data-ic="building"></span><span>Chantiers</span></button>
+  <button data-tab="photo" class="tab-cam" aria-label="Prendre une photo"><span class="cam-dot"><span class="ti" data-ic="camera"></span></span></button>
+  <button data-tab="taches"><span class="ti" data-ic="check"></span><span>Tâches</span></button>
+  <button data-tab="plus"><span class="ti" data-ic="menu"></span><span>Plus</span></button>
+</nav>
+<div id="sheet" hidden><div class="sheet-bg"></div><div class="sheet-panel"><div class="sheet-grip"></div><div id="sheetBody"></div></div></div>
+<div id="busy" hidden><div class="spinner"></div><div id="busyText">Patientez…</div></div>
+<div id="toast" hidden></div>
+<script src="jspdf.umd.min.js"></script>
+<script src="jspdf.plugin.autotable.min.js"></script>
+<script src="db.js"></script>
+<script src="draw.js"></script>
+<script src="pdf.js"></script>
+<script src="app.js"></script>
+<script src="pwa.js"></script>
+</body>
+</html>
