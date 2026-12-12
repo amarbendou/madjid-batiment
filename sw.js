@@ -1,5 +1,5 @@
 // Service worker : l'application fonctionne hors ligne une fois ouverte une fois.
-const VERSION = '20261211-205514';
+const VERSION = '20261211-211941';
 const CACHE = 'madjid-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'db.js', 'draw.js', 'pdf.js', 'pwa.js',
   'jspdf.umd.min.js', 'jspdf.plugin.autotable.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];

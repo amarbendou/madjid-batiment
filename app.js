@@ -267,17 +267,48 @@ async function writeFile(path, data, encoding) {
   }
 }
 async function savePdf(doc, folder, filename) {
-  if (!isNative) { doc.save(filename); return { uri: null, where: 'Téléchargements' }; }
+  if (!isNative) {
+    // Version web : le PDF est gardé dans l'application pour pouvoir le rouvrir / l'envoyer plus tard.
+    const uri = 'pdf:' + uid();
+    await DB.put('pdfdata', { id: uri, filename, blob: doc.output('blob') });
+    return { uri, where: "l'application (Plus › Tous mes rapports)" };
+  }
   const b64 = doc.output('datauristring').split(',').pop();
   return writeFile(folder + '/' + filename, b64);
 }
+// Version web : retrouve un PDF gardé dans l'application.
+async function webFile(uri) {
+  const rec = uri && uri.startsWith('pdf:') ? await DB.get('pdfdata', uri) : null;
+  if (!rec) toast("PDF introuvable : il a été créé avant la mise à jour, générez-le à nouveau", 4000);
+  return rec && new File([rec.blob], rec.filename, { type: rec.blob.type || 'application/pdf' });
+}
+function downloadBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
 async function openFile(uri, type = 'application/pdf') {
+  if (!isNative) {
+    const f = await webFile(uri); if (!f) return;
+    // Android n'affiche pas un PDF dans le navigateur : on le télécharge, il s'ouvre depuis la notification.
+    if (/Android/i.test(navigator.userAgent)) { downloadBlob(f, f.name); return toast("PDF téléchargé — touchez la notification pour l'ouvrir", 4000); }
+    const url = URL.createObjectURL(f);
+    if (!window.open(url, '_blank')) downloadBlob(f, f.name);
+    return;
+  }
   const FO = plug('FileOpener');
   if (!FO || !uri) return toast('Ouverture impossible ici');
   try { await FO.open({ filePath: uri, contentType: type, openWithDefault: true }); }
   catch (e) { toast("Aucune appli pour ouvrir ce fichier — utilisez Partager"); }
 }
+async function webShare(file, title) {
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title, text: title }); }
+    catch (e) { if (e.name !== 'AbortError') { downloadBlob(file, file.name); toast('Partage impossible : fichier téléchargé'); } }
+  } else { downloadBlob(file, file.name); toast('Fichier téléchargé : joignez-le à votre mail / message', 4000); }
+}
 async function shareFile(uri, title) {
+  if (!isNative) { const f = await webFile(uri); if (f) await webShare(f, title); return; }
   const Sh = plug('Share');
   if (!Sh || !uri) return toast('Partage indisponible ici');
   try { await Sh.share({ title, text: title, files: [uri], dialogTitle: 'Envoyer' }); }
@@ -285,7 +316,7 @@ async function shareFile(uri, title) {
 }
 async function sharePhoto(id, legende) {
   const data = await photoData(id);
-  if (!isNative) { const a = document.createElement('a'); a.href = data; a.download = 'photo.jpg'; a.click(); return; }
+  if (!isNative) { const blob = await (await fetch(data)).blob(); return webShare(new File([blob], 'photo-' + id + '.jpg', { type: 'image/jpeg' }), legende || 'Photo de chantier'); }
   const FS = plug('Filesystem');
   const r = await FS.writeFile({ path: 'partage/photo-' + id + '.jpg', data: data.split(',').pop(), directory: 'CACHE', recursive: true });
   await shareFile(r.uri, legende || 'Photo de chantier');
@@ -565,7 +596,8 @@ VIEWS.chantierForm = async p => {
         if (!confirm('Confirmez : cette suppression est définitive.')) return;
         busy('Suppression…');
         for (const s of ['photos', 'reserves', 'journal', 'taches', 'rapports']) {
-          const ids = (await DB.byChantier(s, c.id)).map(x => x.id);
+          const recs = await DB.byChantier(s, c.id), ids = recs.map(x => x.id);
+          if (s === 'rapports') await DB.delMany('pdfdata', recs.map(x => x.uri).filter(u => u && u.startsWith('pdf:')));
           await DB.delMany(s, ids);
           if (s === 'photos') await DB.delMany('photodata', ids);
         }
@@ -1106,6 +1138,7 @@ function wireReports(el) {
     else if (act === 'share') shareFile(r.uri, r.titre);
     else if (act === 'del') {
       await DB.del('rapports', r.id);
+      if (r.uri && r.uri.startsWith('pdf:')) await DB.del('pdfdata', r.uri);
       const FS = plug('Filesystem');
       if (FS && r.uri && confirm('Supprimer aussi le fichier PDF du téléphone ?')) { try { await FS.deleteFile({ path: r.uri }); } catch (e) { /* déjà supprimé */ } }
       refresh();

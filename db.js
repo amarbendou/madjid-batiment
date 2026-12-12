@@ -5,14 +5,16 @@
 const DB = (() => {
   const STORES = ['chantiers', 'photos', 'photodata', 'reserves', 'journal', 'taches', 'contacts', 'rapports', 'kv'];
   const INDEXED = ['photos', 'reserves', 'journal', 'taches', 'rapports'];
+  // "pdfdata" : PDF des rapports (version web uniquement), hors sauvegarde JSON.
+  const EXTRA = ['pdfdata'];
   let dbp = null;
 
   function open() {
     if (!dbp) dbp = new Promise((resolve, reject) => {
-      const req = indexedDB.open('madjid-batiment', 1);
+      const req = indexedDB.open('madjid-batiment', 2);
       req.onupgradeneeded = () => {
         const d = req.result;
-        for (const s of STORES) {
+        for (const s of STORES.concat(EXTRA)) {
           if (d.objectStoreNames.contains(s)) continue;
           const os = d.createObjectStore(s, { keyPath: 'id' });
           if (INDEXED.includes(s)) os.createIndex('chantierId', 'chantierId');
