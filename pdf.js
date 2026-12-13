@@ -144,17 +144,34 @@ const PDFR = (() => {
   }
 
   // Bandeau + pied de page sur toutes les pages, une fois le contenu terminé.
-  function decorate(d, kind, chantierNom, s) {
+  function decorate(d, kind, chantierNom, s, logo) {
     const n = d.getNumberOfPages();
+    // Logo de l'entreprise : encadré blanc (lisible sur le bandeau foncé), 40 x 14 mm maximum.
+    let lg = null;
+    if (logo) {
+      try {
+        const p = d.getImageProperties(logo);
+        const k = Math.min(40 / p.width, 14 / p.height);
+        lg = { w: p.width * k, h: p.height * k };
+      } catch (e) { lg = null; }
+    }
     for (let i = 1; i <= n; i++) {
       d.setPage(i);
       d.setFillColor(...DARK); d.rect(0, 0, W, 20, 'F');
       d.setFillColor(...ORANGE); d.rect(0, 20, W, 1.3, 'F');
-      // pictogramme bâtiment
-      d.setFillColor(...ORANGE); d.rect(M, 6, 6, 9, 'F'); d.rect(M + 6.8, 9, 4, 6, 'F');
-      d.setFillColor(...DARK); d.rect(M + 1.4, 8, 1.4, 1.4, 'F'); d.rect(M + 3.4, 8, 1.4, 1.4, 'F'); d.rect(M + 1.4, 11, 1.4, 1.4, 'F'); d.rect(M + 3.4, 11, 1.4, 1.4, 'F');
+      let tx = M + 14;
+      if (lg) {
+        d.setFillColor(255, 255, 255); d.roundedRect(M - 1.5, 2.5, lg.w + 3, 15, 1.5, 1.5, 'F');
+        d.addImage(logo, 'PNG', M, 3 + (14 - lg.h) / 2, lg.w, lg.h, 'logo-entreprise', 'FAST');
+        tx = M + lg.w + 5;
+      } else {
+        // pictogramme bâtiment
+        d.setFillColor(...ORANGE); d.rect(M, 6, 6, 9, 'F'); d.rect(M + 6.8, 9, 4, 6, 'F');
+        d.setFillColor(...DARK); d.rect(M + 1.4, 8, 1.4, 1.4, 'F'); d.rect(M + 3.4, 8, 1.4, 1.4, 'F'); d.rect(M + 1.4, 11, 1.4, 1.4, 'F'); d.rect(M + 3.4, 11, 1.4, 1.4, 'F');
+      }
       d.setFont('helvetica', 'bold'); d.setFontSize(15); d.setTextColor(255, 255, 255);
-      d.text(clean((s.societe || 'Madjid Batiment').toUpperCase()), M + 14, 13.2);
+      const soc = clean((s.societe || 'Madjid Batiment').toUpperCase());
+      d.text(d.splitTextToSize(soc, W - M - 62 - tx)[0] || '', tx, 13.2);
       d.setFontSize(8); d.setFont('helvetica', 'bold');
       d.text(clean(kind.toUpperCase()), W - M, 10, { align: 'right' });
       d.setFont('helvetica', 'normal'); d.setTextColor(210, 215, 222);

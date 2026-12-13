@@ -155,7 +155,7 @@ function busy(text) {
 }
 
 /* ---------- Réglages ---------- */
-const DEFAULT_SETTINGS = { id: 'settings', societe: 'Madjid Batiment', nom: '', fonction: 'Conducteur de travaux', tel: '', email: '', signature: '', stamp: true, gallery: true, hq: false, perPage: '2', theme: '' };
+const DEFAULT_SETTINGS = { id: 'settings', societe: 'Madjid Batiment', nom: '', fonction: 'Conducteur de travaux', tel: '', email: '', signature: '', logo: '', stamp: true, gallery: true, hq: false, perPage: '2', theme: '' };
 async function saveSettings() { await DB.put('kv', Object.assign({}, S.settings, { id: 'settings' })); applyTheme(); }
 function applyTheme() {
   if (S.settings.theme) document.documentElement.dataset.theme = S.settings.theme;
@@ -165,6 +165,16 @@ function applyTheme() {
 /* ---------- Natif : appareil photo, fichiers, partage ---------- */
 function fileToDataUrl(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+}
+// Logo : redimensionné (600 px max) et converti en PNG pour garder la transparence.
+async function prepareLogo(file) {
+  const url = await fileToDataUrl(file);
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+  const k = Math.min(1, 600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/png');
 }
 function pickFiles(accept, multiple, capture) {
   return new Promise(resolve => {
@@ -1085,6 +1095,11 @@ VIEWS.settings = async () => {
       <div class="sig" style="margin-bottom:10px">${s.signature ? `<img src="${s.signature}" alt="Signature">` : '<span class="muted small">Pas encore de signature</span>'}</div>
       <div class="btns" style="margin-bottom:12px"><button class="btn sm" data-a="sign">${ic('sign')} ${s.signature ? 'Refaire' : 'Signer'}</button>${s.signature ? `<button class="btn sm danger" data-a="unsign">Supprimer</button>` : ''}</div>
     </div>
+    <div class="form-card"><h3>Logo de l'entreprise</h3>
+      <p class="small muted" style="margin:-4px 0 10px">Il apparaît en haut de chaque page des rapports PDF.</p>
+      <div class="sig" style="margin-bottom:10px">${s.logo ? `<img src="${s.logo}" alt="Logo">` : '<span class="muted small">Aucun logo</span>'}</div>
+      <div class="btns" style="margin-bottom:12px"><button class="btn sm" data-a="logo">${ic('image')} ${s.logo ? 'Changer le logo' : 'Choisir le logo'}</button>${s.logo ? `<button class="btn sm danger" data-a="unlogo">Supprimer</button>` : ''}</div>
+    </div>
     <div class="form-card"><h3>Photos</h3>
       ${chk('stamp', s.stamp, 'Incruster date, heure et chantier sur les photos')}
       ${chk('gallery', s.gallery, 'Garder aussi une copie dans la galerie du téléphone')}
@@ -1110,6 +1125,15 @@ VIEWS.settings = async () => {
         const png = await openSheet('<div id="sigHost"></div>', (h, done) => Draw.signature($('#sigHost', h)).then(done));
         if (png) { S.settings.signature = png; await saveSettings(); toast('Signature enregistrée'); refresh(); }
       };
+      $('[data-a=logo]', el).onclick = async () => {
+        Object.assign(S.settings, formData(el));
+        const [file] = await pickFiles('image/*');
+        if (!file) return;
+        try { S.settings.logo = await prepareLogo(file); await saveSettings(); toast('Logo enregistré'); refresh(); }
+        catch (e) { alert("Impossible de lire cette image. Essayez un fichier PNG ou JPG."); }
+      };
+      const ul = $('[data-a=unlogo]', el);
+      if (ul) ul.onclick = async () => { S.settings.logo = ''; await saveSettings(); refresh(); };
       const u = $('[data-a=unsign]', el);
       if (u) u.onclick = async () => { S.settings.signature = ''; await saveSettings(); refresh(); };
     },
@@ -1162,6 +1186,7 @@ VIEWS.rapport = async ({ chantierId, type }) => {
   const todaySet = new Set(photos.filter(p => p.date.startsWith(t)).map(p => p.id));
   const perPage = sel('perPage', [['1', '1 grande photo par page'], ['2', '2 photos par page'], ['4', '4 photos par page'], ['6', '6 photos par page']], String(S.settings.perPage || '2'));
   const sigNote = S.settings.signature ? '' : ' <span class="small muted">(à créer dans Réglages)</span>';
+  const logoNote = S.settings.logo ? '' : ' <span class="small muted">(à choisir dans Réglages)</span>';
   const todayJ = jour.find(j => j.date === t);
   let form = '';
 
@@ -1194,6 +1219,7 @@ VIEWS.rapport = async ({ chantierId, type }) => {
         ${chk('withRes', res.some(r => r.statut !== 'levée'), `Inclure les réserves ouvertes (${res.filter(r => r.statut !== 'levée').length})`)}
         <div class="two">${fld('Prochaine réunion', inp('nextDate', addDays(t, 7), 'date'))}${fld('Heure', inp('nextHeure', '', 'time'))}</div>
         ${chk('sign', !!S.settings.signature, 'Ajouter ma signature' + sigNote)}
+        ${chk('logo', !!S.settings.logo, "Ajouter le logo de l'entreprise" + logoNote)}
       </div>`;
     form += `<script type="text/x-row">${actionRow({ t: '', w: '', d: '' })}</script>`;
   } else if (type === 'photo') {
@@ -1202,6 +1228,7 @@ VIEWS.rapport = async ({ chantierId, type }) => {
         ${fld('Date du rapport', inp('date', t, 'date'))}
         ${fld('Introduction / contexte', area('intro', '', 'Ex. : État des lieux avant démarrage des travaux de façade', 2))}
         ${chk('sign', !!S.settings.signature, 'Ajouter ma signature' + sigNote)}
+        ${chk('logo', !!S.settings.logo, "Ajouter le logo de l'entreprise" + logoNote)}
       </div>`;
   } else if (type === 'reserves') {
     const lots = [...new Set(res.map(r => r.lot).filter(Boolean))];
@@ -1214,6 +1241,7 @@ VIEWS.rapport = async ({ chantierId, type }) => {
         ${chk('thumbs', true, 'Miniature photo dans le tableau')}
         ${chk('annex', false, 'Annexe avec les photos en grand')}
         ${chk('sign', !!S.settings.signature, 'Ajouter ma signature' + sigNote)}
+        ${chk('logo', !!S.settings.logo, "Ajouter le logo de l'entreprise" + logoNote)}
         ${fld('Commentaire', area('comment', '', 'Ex. : Merci de lever ces réserves avant le 30/11', 2))}
       </div>`;
   } else if (type === 'journal') {
@@ -1222,6 +1250,7 @@ VIEWS.rapport = async ({ chantierId, type }) => {
         <div class="two">${fld('Du', inp('du', addDays(t, -6), 'date'))}${fld('Au', inp('au', t, 'date'))}</div>
         ${chk('withPhotos', true, 'Inclure les photos de la période')}
         ${chk('sign', !!S.settings.signature, 'Ajouter ma signature' + sigNote)}
+        ${chk('logo', !!S.settings.logo, "Ajouter le logo de l'entreprise" + logoNote)}
         <div class="small muted" style="margin-bottom:12px">${jour.length} journal${jour.length > 1 ? 'aux' : ''} saisi${jour.length > 1 ? 's' : ''} sur ce chantier.</div>
       </div>`;
   } else if (type === 'incident') {
@@ -1238,6 +1267,7 @@ VIEWS.rapport = async ({ chantierId, type }) => {
         ${fld('Actions correctives / préventives', area('correctives', '', '', 2))}
         ${fld('Personnes / organismes prévenus', area('prevenus', '', "Ex. : Coordinateur SPS, MOA, assurance — le …", 2))}
         ${chk('sign', !!S.settings.signature, 'Ajouter ma signature' + sigNote)}
+        ${chk('logo', !!S.settings.logo, "Ajouter le logo de l'entreprise" + logoNote)}
       </div>`;
   }
 
@@ -1419,7 +1449,7 @@ async function buildReport(type, c, f, data) {
   }
 
   if (annexList.length) await P.photos(d, annexList, perPage, photoData, type === 'reserves' ? 'Photos des réserves' : type === 'cr' ? 'Annexe photographique' : 'Reportage photographique');
-  P.decorate(d, T.label, c.nom, s);
+  P.decorate(d, T.label, c.nom, s, f.logo ? s.logo : '');
   const pages = d.getNumberOfPages();
   const stamp = nowLocal().replace('T', '_').replace(':', 'h');
   const prefix = { cr: 'CR', photo: 'Photos', reserves: 'Reserves', journal: 'Journal', incident: 'Incident' }[type];
