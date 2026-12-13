@@ -22,6 +22,9 @@ $html = [IO.File]::ReadAllText($idx, $utf8)
 $head = '<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#E2691A"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">'
 $html = $html.Replace('<link rel="stylesheet" href="style.css">', '<link rel="stylesheet" href="style.css">' + "`n" + $head)
 $html = $html.Replace('<script src="app.js"></script>', '<script src="app.js"></script>' + "`n" + '<script src="pwa.js"></script>')
+# Regle de securite (CSP) : seul le code du site peut s'executer, rien ne peut etre envoye ailleurs.
+$csp = '<meta http-equiv="Content-Security-Policy" content="default-src ''self''; script-src ''self''; style-src ''self'' ''unsafe-inline''; img-src ''self'' data: blob:; connect-src ''self'' data: blob:; worker-src ''self''; manifest-src ''self''; object-src ''none''; base-uri ''none''; form-action ''none''">'
+$html = $html.Replace('<meta charset="utf-8">', '<meta charset="utf-8">' + "`n" + $csp)
 [IO.File]::WriteAllText($idx, $html, $utf8)
 
 # sw.js : nouvelle version a chaque publication -> les telephones recoivent la mise a jour

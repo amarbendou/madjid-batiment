@@ -671,7 +671,7 @@ VIEWS.chantier = async p => {
         const late = r.statut !== 'levée' && r.echeance && r.echeance < today();
         const th = r.photoIds && r.photoIds[0] && photos.find(x => x.id === r.photoIds[0]);
         return `<div class="row" data-res="${r.id}">${th ? `<img class="th" src="${th.thumb}" alt="">` : `<div class="ic-box">${ic('alert')}</div>`}
-          <div class="grow"><div class="t">N° ${r.numero} — ${esc(r.description)}</div>
+          <div class="grow"><div class="t">N° ${esc(r.numero)} — ${esc(r.description)}</div>
           <div class="s">${esc([r.lot, r.entreprise, r.localisation].filter(Boolean).join(' · '))}</div>
           <div class="s" style="margin-top:3px;display:flex;gap:6px;flex-wrap:wrap">${r.statut === 'levée' ? `<span class="badge ok">Levée ${fmtDate(r.leveeLe)}</span>` : prioBadge(r.priorite)}${r.echeance && r.statut !== 'levée' ? `<span class="badge ${late ? 'bad' : ''}">Échéance ${fmtDate(r.echeance)}</span>` : ''}</div></div>
           ${r.statut !== 'levée' ? `<button class="btn sm" data-lever="${r.id}">Lever</button>` : ''}</div>`;
@@ -894,7 +894,7 @@ VIEWS.reservesAll = async () => {
     const late = r.echeance && r.echeance < today();
     const th = r.photoIds && r.photoIds[0] && photos.find(x => x.id === r.photoIds[0]);
     return `<div class="row" data-res="${r.id}" data-c="${r.chantierId}">${th ? `<img class="th" src="${th.thumb}" alt="">` : `<div class="ic-box">${ic('alert')}</div>`}
-      <div class="grow"><div class="t">N° ${r.numero} — ${esc(r.description)}</div><div class="s">${esc(map[r.chantierId].nom)}${r.entreprise ? ' · ' + esc(r.entreprise) : ''}</div>
+      <div class="grow"><div class="t">N° ${esc(r.numero)} — ${esc(r.description)}</div><div class="s">${esc(map[r.chantierId].nom)}${r.entreprise ? ' · ' + esc(r.entreprise) : ''}</div>
       <div class="s" style="margin-top:3px;display:flex;gap:6px">${prioBadge(r.priorite)}${r.echeance ? `<span class="badge ${late ? 'bad' : ''}">${fmtDate(r.echeance)}</span>` : ''}</div></div></div>`;
   }).join('')}</div>` : '<div class="empty"><div class="big">Aucune réserve ouverte</div>Bravo, tout est levé.</div>';
   return { title: 'Réserves ouvertes', sub: 'Tous chantiers, par échéance', html, after(el) { $$('[data-res]', el).forEach(b => b.onclick = () => go('reserve', { chantierId: b.dataset.c, id: b.dataset.res })); } };
@@ -1515,11 +1515,19 @@ VIEWS.backup = async () => {
           if (!confirm(`Restaurer la sauvegarde du ${fmtDate(dump.date.slice(0, 10))} ? Toutes les données actuelles seront remplacées.`)) return;
           busy('Restauration…');
           const keepPhotos = !dump.data.photodata;
+          let rejected = 0;
+          const clean = {};
+          for (const s of DB.STORES) {
+            const list = Array.isArray(dump.data[s]) ? dump.data[s] : [];
+            clean[s] = list.map(sanitizeRecord).filter(Boolean);
+            rejected += list.length - clean[s].length;
+          }
           for (const s of DB.STORES) {
             if (keepPhotos && s === 'photodata') continue;
             await DB.clear(s);
-            if (dump.data[s]) await DB.putMany(s, dump.data[s]);
+            if (clean[s].length) await DB.putMany(s, clean[s]);
           }
+          if (rejected) alert(`${rejected} élément(s) invalide(s) ont été ignorés.`);
           S.settings = Object.assign({}, DEFAULT_SETTINGS, (await DB.get('kv', 'settings')) || {});
           applyTheme();
           busy();
@@ -1530,6 +1538,24 @@ VIEWS.backup = async () => {
     },
   };
 };
+
+// Contrôle d'une sauvegarde avant restauration : un fichier modifié ou piégé
+// ne doit pas pouvoir glisser du code dans l'application.
+const SAFE_ID = /^[A-Za-z0-9:_.-]{1,80}$/;
+const SAFE_IMG = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/;
+const IMG_KEYS = ['thumb', 'data', 'signature', 'logo'];
+const NUM_KEYS = ['numero', 'avancement', 'pages', 'num'];
+const ID_KEYS = ['chantierId'];
+const ID_LISTS = ['photoIds', 'chantiers'];
+function sanitizeRecord(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r) || typeof r.id !== 'string' || !SAFE_ID.test(r.id)) return null;
+  const o = JSON.parse(JSON.stringify(r)); // copie sans prototype ni fonctions
+  for (const k of IMG_KEYS) if (k in o && o[k] !== '' && !(typeof o[k] === 'string' && SAFE_IMG.test(o[k]))) o[k] = '';
+  for (const k of NUM_KEYS) if (k in o && o[k] !== '' && o[k] != null) { const n = Number(o[k]); o[k] = Number.isFinite(n) ? n : ''; }
+  for (const k of ID_KEYS) if (k in o && o[k] !== '' && o[k] != null && !(typeof o[k] === 'string' && SAFE_ID.test(o[k]))) return null;
+  for (const k of ID_LISTS) if (k in o) o[k] = Array.isArray(o[k]) ? o[k].filter(x => typeof x === 'string' && SAFE_ID.test(x)) : [];
+  return o;
+}
 
 /* ---------- Démarrage ---------- */
 (async function init() {

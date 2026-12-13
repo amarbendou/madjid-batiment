@@ -1,6 +1,6 @@
 // Service worker : l'application fonctionne hors ligne une fois ouverte une fois.
 // Avec du réseau : toujours la dernière version publiée. Sans réseau (ou réseau trop lent) : la copie gardée.
-const VERSION = '20261212-200026';
+const VERSION = '20261213-095105';
 const CACHE = 'madjid-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'db.js', 'draw.js', 'pdf.js', 'pwa.js',
   'jspdf.umd.min.js', 'jspdf.plugin.autotable.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
